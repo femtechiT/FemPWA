@@ -31,6 +31,7 @@ const FillPersonalDetailsScreen = lazy(() => import('@/app/components/screens/Fi
 const StaffDetailsFormScreen = lazy(() => import('@/app/components/screens/StaffDetailsFormScreen').then(m => ({ default: m.StaffDetailsFormScreen })));
 const HolidaysScreen = lazy(() => import('@/app/components/screens/HolidaysScreen').then(m => ({ default: m.HolidaysScreen })));
 const FloatingDayScreen = lazy(() => import('@/app/components/screens/FloatingDayScreen').then(m => ({ default: m.FloatingDayScreen })));
+const OffboardingScreen = lazy(() => import('@/app/components/screens/OffboardingScreen').then(m => ({ default: m.OffboardingScreen })));
 const LeaderboardScreen = lazy(() => import('@/app/components/screens/LeaderboardScreen').then(m => ({ default: m.LeaderboardScreen })));
 const GuarantorPage = lazy(() => import('@/app/pages/GuarantorPage').then(m => ({ default: m.GuarantorPage })));
 const NotFoundScreen = lazy(() => import('@/app/components/screens/NotFoundScreen').then(m => ({ default: m.NotFoundScreen })));
@@ -246,6 +247,7 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route path="/offboarding" element={<ProtectedRoute><OffboardingScreen /></ProtectedRoute>} />
       <Route
         path="/leaderboard"
         element={

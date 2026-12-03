@@ -55,6 +55,7 @@ export function DashboardScreen() {
   // Track today's attendance status
   const [todayRecord, setTodayRecord] = useState<any | null>(null);
   const [todaySchedule, setTodaySchedule] = useState<any | null>(null);
+  const [scheduleResolved, setScheduleResolved] = useState(false);
   const [myExceptions, setMyExceptions] = useState<any[]>([]);
 
   // Geofencing states
@@ -82,6 +83,9 @@ export function DashboardScreen() {
   const isClocked = hasCheckedInToday && !hasCheckedOutToday;
   const isOnLeaveToday = todayRecord?.status === 'leave' || todaySchedule?.schedule_type === 'leave';
   const isHolidayToday = todayRecord?.status === 'holiday' || todaySchedule?.schedule_type === 'holiday';
+  const isExcusedDutyToday = todayRecord?.status === 'excused' || todaySchedule?.schedule_type === 'excused_travel';
+  const isSiteWorkToday = todaySchedule?.schedule_type === 'exception_site_work';
+  const isBranchPostingToday = todaySchedule?.schedule_type === 'exception_branch_posting';
 
   // Auto-checkout hook - automatically checks out user after check-in
   useAutoCheckout({
@@ -210,51 +214,8 @@ export function DashboardScreen() {
     }
   };
 
-  // Watch location with standard accuracy (GPS works without internet)
+  // Load today's authoritative schedule before starting any GPS watcher.
   useEffect(() => {
-    if (!navigator.geolocation) {
-      setLocationError('Geolocation not supported');
-      return;
-    }
-
-    let watchId: number | null = null;
-
-    const onPositionSuccess = (position: GeolocationPosition) => {
-      const coords = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude
-      };
-      setCurrentLocation(coords);
-      setGpsAccuracyMeters(Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null);
-      setGpsTimestamp(typeof position.timestamp === 'number' ? position.timestamp : Date.now());
-      setLocationError(null);
-      setLocationPermissionDenied(false);
-      setIsLocating(false);
-      if (debugEnabled) {
-        console.log('[Attendance][Geo] watchPosition update:', {
-          coords,
-          accuracy_m: position.coords.accuracy,
-          timestamp: position.timestamp
-        });
-      }
-    };
-
-    const startWatching = () => {
-      setIsLocating(true);
-      watchId = navigator.geolocation.watchPosition(
-        onPositionSuccess,
-        (error) => {
-          console.error('Geolocation error:', error);
-          setLocationPermissionDenied(error.code === 1);
-          setLocationError(getGeolocationErrorMessage(error));
-          setIsLocating(false);
-        },
-        { enableHighAccuracy: false, timeout: GPS_TIMEOUT, maximumAge: GPS_MAX_AGE }
-      );
-    };
-
-    startWatching();
-
     // Load cached data first for instant UI, then refresh from server
     loadCachedDashboardData();
 
@@ -275,6 +236,9 @@ export function DashboardScreen() {
         if (d.shiftExceptions?.length) setMyExceptions(d.shiftExceptions);
         updateDataStoreFromSync(d);
         setLoading(false);
+        setScheduleResolved(true);
+      } else {
+        setScheduleResolved(true);
       }
     }).catch(() => {
       // Sync endpoint unavailable — fall back to individual calls
@@ -282,13 +246,46 @@ export function DashboardScreen() {
         fetchBranchInfo(),
         fetchMyAssignedLocations(),
         refreshAttendance(),
-      ]);
+        shiftApi.getMyTodayShift(),
+      ]).then((results) => {
+        const scheduleResult = results[3];
+        if (scheduleResult.status === 'fulfilled' && scheduleResult.value.success) {
+          setTodaySchedule(scheduleResult.value.data.schedule);
+        }
+        setScheduleResolved(true);
+      });
     });
-
-    return () => {
-      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-    };
   }, []);
+
+  // Watch location whenever today's schedule requires GPS, including approved site work.
+  useEffect(() => {
+    if (!scheduleResolved) return;
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation not supported');
+      return;
+    }
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const coords = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+        setCurrentLocation(coords);
+        setGpsAccuracyMeters(Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null);
+        setGpsTimestamp(typeof position.timestamp === 'number' ? position.timestamp : Date.now());
+        setLocationError(null);
+        setLocationPermissionDenied(false);
+        setIsLocating(false);
+        if (debugEnabled) console.log('[Attendance][Geo] watchPosition update:', { coords, accuracy_m: position.coords.accuracy, timestamp: position.timestamp });
+      },
+      (error) => {
+        console.error('Geolocation error:', error);
+        setLocationPermissionDenied(error.code === 1);
+        setLocationError(getGeolocationErrorMessage(error));
+        setIsLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: GPS_TIMEOUT, maximumAge: GPS_MAX_AGE }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [scheduleResolved, isSiteWorkToday]);
 
   const parsePoint = (value: string | null | undefined): { lat: number; lng: number } | null => {
     if (!value) return null;
@@ -482,7 +479,7 @@ export function DashboardScreen() {
 
   const getCurrentLocation = (): Promise<{ latitude: number; longitude: number } | null> => {
     // If the watcher already has a fresh location, use it instantly
-    if (currentLocation && !locationError) {
+    if (currentLocation && !locationError && !isSiteWorkToday) {
       return Promise.resolve(currentLocation);
     }
 
@@ -499,7 +496,7 @@ export function DashboardScreen() {
           resolve(coords);
         },
         () => resolve(null),
-        { enableHighAccuracy: false, timeout: GPS_TIMEOUT, maximumAge: GPS_MAX_AGE }
+        { enableHighAccuracy: isSiteWorkToday, timeout: isSiteWorkToday ? 20000 : GPS_TIMEOUT, maximumAge: isSiteWorkToday ? 0 : GPS_MAX_AGE }
       );
     });
   };
@@ -565,19 +562,22 @@ export function DashboardScreen() {
       const todayStr = format(new Date(), "yyyy-MM-dd");
       const checkInTime = new Date().toTimeString().substring(0, 8);
       const locationStr = coords ? `POINT(${coords.longitude} ${coords.latitude})` : null;
+      const locationLabel = isSiteWorkToday
+        ? (todaySchedule?.schedule_note || 'Approved on-site work; GPS captured for later review')
+        : 'Mobile GPS';
 
       // If offline, queue immediately instead of failing
       if (!isOnline) {
         if (isClocked) {
           await offlineQueue.add({
             type: 'check-out',
-            payload: { date: todayStr, check_out_time: checkInTime, location_coordinates: locationStr, location_address: 'Mobile GPS' },
+            payload: { date: todayStr, check_out_time: checkInTime, location_coordinates: locationStr, location_address: locationLabel },
             createdAt: new Date().toISOString()
           });
         } else {
           await offlineQueue.add({
             type: 'check-in',
-            payload: { date: todayStr, check_in_time: checkInTime, location_coordinates: locationStr, location_address: 'Mobile GPS', status: 'present' },
+            payload: { date: todayStr, check_in_time: checkInTime, location_coordinates: locationStr, location_address: locationLabel, status: 'present' },
             createdAt: new Date().toISOString()
           });
         }
@@ -594,7 +594,7 @@ export function DashboardScreen() {
           date: todayStr,
           check_out_time: checkInTime,
           location_coordinates: locationStr,
-          location_address: 'Mobile GPS'
+          location_address: locationLabel
         });
         toast.success(response?.message || 'Successfully clocked out', {
           description: `Clocked out at ${new Date().toLocaleTimeString()}`
@@ -605,7 +605,7 @@ export function DashboardScreen() {
           date: todayStr,
           check_in_time: checkInTime,
           location_coordinates: locationStr,
-          location_address: 'Mobile GPS',
+          location_address: locationLabel,
           status: 'present'
         });
         toast.success(response?.message || 'Successfully clocked in', {
@@ -733,7 +733,7 @@ export function DashboardScreen() {
               </div>
 
               {/* Geofencing Indicator */}
-              <div className="flex flex-col items-center mt-4">
+              {!isSiteWorkToday && <div className="flex flex-col items-center mt-4">
                 <AnimatePresence mode="wait">
                   {locationError ? (
                     <motion.div 
@@ -882,7 +882,7 @@ export function DashboardScreen() {
                     </motion.div>
                   ) : null}
                 </AnimatePresence>
-              </div>
+              </div>}
 
               <div className="text-white/70 text-sm">
                 {currentTime.toLocaleDateString('en-US', {
@@ -914,7 +914,7 @@ export function DashboardScreen() {
               <Button
                 size="lg"
                 className={`w-full h-16 text-lg font-semibold rounded-2xl ${
-                  isOnLeaveToday || isHolidayToday || hasCheckedInToday || todaySchedule?.is_working_day === false
+                  isOnLeaveToday || isHolidayToday || isExcusedDutyToday || hasCheckedInToday || todaySchedule?.is_working_day === false
                     ? 'bg-gray-400 cursor-not-allowed'
                     : isClocked
                     ? 'bg-red-500 hover:bg-red-600'
@@ -925,9 +925,10 @@ export function DashboardScreen() {
                   isSubmitting ||
                   isOnLeaveToday ||
                   isHolidayToday ||
+                  isExcusedDutyToday ||
                   hasCheckedInToday ||
                   todaySchedule?.is_working_day === false ||
-                  (!isClocked && (!!assignmentError || !!locationError || isWithinRange === false))
+                  (!isSiteWorkToday && !isClocked && (!!locationError || (!isBranchPostingToday && (!!assignmentError || isWithinRange === false))))
                 }
                 onClick={hasCheckedInToday ? undefined : handleClockAction}
               >
@@ -942,15 +943,19 @@ export function DashboardScreen() {
                   'On Leave'
                 ) : isHolidayToday ? (
                   'Holiday'
+                ) : isExcusedDutyToday ? (
+                  'Excused Duty'
                 ) : hasCheckedInToday ? (
                   hasCheckedOutToday ? '✓ Checked Out' : '✓ Checked In'
                 ) : todaySchedule?.is_working_day === false ? (
                   todaySchedule?.schedule_type === 'holiday' ? 'Holiday' : 'Non-Working Day'
-                ) : !isClocked && assignmentError ? (
+                ) : isSiteWorkToday ? (
+                  isClocked ? 'Clock Out (On-site)' : 'Clock In (On-site)'
+                ) : !isClocked && assignmentError && !isBranchPostingToday ? (
                   'No Location Assigned'
                 ) : !isClocked && locationError ? (
                   'Enable Location'
-                ) : !isClocked && isWithinRange === false ? (
+                ) : !isClocked && isWithinRange === false && !isBranchPostingToday ? (
                   'Move Closer'
                 ) : isClocked ? (
                   'Clock Out'

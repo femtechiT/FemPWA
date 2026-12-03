@@ -13,7 +13,7 @@ interface AttendanceRecord {
   date: string; // ISO date string
   clockIn?: string; // Time string like "09:15"
   clockOut?: string; // Time string like "17:05"
-  status: "present" | "late" | "absent" | "early-departure" | "holiday" | "weekend";
+  status: "present" | "late" | "absent" | "early-departure" | "holiday" | "weekend" | "excused";
   lateBy?: number; // minutes late
   leftEarly?: number; // minutes left early
   isHoliday?: boolean;
@@ -36,6 +36,7 @@ const statusColors: Record<string, string> = {
   weekend: "bg-gray-300/40 border-gray-400",
   leave: "bg-cyan-500/40 border-cyan-600",
   half_day: "bg-orange-500/40 border-orange-600",
+  excused: "bg-indigo-400/40 border-indigo-500",
 };
 
 const statusLabels: Record<string, string> = {
@@ -47,6 +48,7 @@ const statusLabels: Record<string, string> = {
   weekend: "Weekend",
   leave: "On Leave",
   half_day: "Half Day",
+  excused: "Excused Duty",
 };
 
 interface DayTileProps {
@@ -111,7 +113,7 @@ function StatsBar({ records }: StatsBarProps) {
   };
 
   const workingDays = records.filter(
-    (r) => r.status !== "weekend" && r.status !== "holiday"
+    (r) => r.status !== "weekend" && r.status !== "holiday" && r.status !== "excused"
   ).length;
 
   const attendanceRate = workingDays > 0

@@ -213,7 +213,7 @@ export function LeaveManagementScreen() {
   const getStatusColor = (status: string) => {
     const s = status.toLowerCase();
     if (s === 'approved') return 'bg-green-100 text-green-700 hover:bg-green-100';
-    if (s === 'submitted') return 'bg-yellow-100 text-yellow-700 hover:bg-yellow-100';
+    if (s === 'submitted' || s === 'cleared') return 'bg-yellow-100 text-yellow-700 hover:bg-yellow-100';
     if (s === 'rejected') return 'bg-red-100 text-red-700 hover:bg-red-100';
     if (s === 'cancelled') return 'bg-gray-100 text-gray-700 hover:bg-gray-100';
     return 'bg-gray-100 text-gray-700 hover:bg-gray-100';
@@ -221,7 +221,8 @@ export function LeaveManagementScreen() {
 
   const getStatusLabel = (status: string) => {
     const s = status.toLowerCase();
-    if (s === 'submitted') return 'Pending';
+    if (s === 'submitted') return 'Awaiting manager';
+    if (s === 'cleared') return 'Awaiting HR';
     return status.charAt(0).toUpperCase() + status.slice(1);
   };
 
@@ -229,6 +230,7 @@ export function LeaveManagementScreen() {
     const s = status.toLowerCase();
     if (s === 'approved') return <CheckCircle className="w-3 h-3" />;
     if (s === 'submitted') return <Clock className="w-3 h-3" />;
+    if (s === 'cleared') return <CheckCircle className="w-3 h-3" />;
     if (s === 'rejected') return <XCircle className="w-3 h-3" />;
     if (s === 'cancelled') return <AlertCircle className="w-3 h-3" />;
     return null;
@@ -247,7 +249,7 @@ export function LeaveManagementScreen() {
           </p>
         </div>
         <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
-          {(hasPermission('leave:read') || hasPermission('leave:update') || hasPermission('leave:approve')) && (
+          {(hasPermission('leave:read') || hasPermission('leave:update') || hasPermission('leave:approve') || hasPermission('leave:clear')) && (
             <Button
               onClick={() => navigate('/manage-leave-requests')}
               variant="outline"

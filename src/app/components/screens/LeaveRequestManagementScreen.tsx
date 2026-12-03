@@ -22,11 +22,12 @@ import { toast } from 'sonner';
 import { leaveApi, type LeaveRequest } from '@/app/services/api';
 import { useAuth } from '@/app/contexts/AuthContext';
 
-const STATUS_OPTIONS = ['all', 'submitted', 'approved', 'rejected', 'cancelled'] as const;
+const STATUS_OPTIONS = ['all', 'submitted', 'cleared', 'approved', 'rejected', 'cancelled'] as const;
 
 const STATUS_LABELS: Record<string, string> = {
   all: 'All',
   submitted: 'Pending',
+  cleared: 'Awaiting HR',
   approved: 'Approved',
   rejected: 'Rejected',
   cancelled: 'Cancelled',
@@ -36,8 +37,9 @@ export function LeaveRequestManagementScreen() {
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
 
-  const canManage = hasPermission('leave:read') || hasPermission('leave:update') || hasPermission('leave:approve');
-  const canApprove = hasPermission('leave:update') || hasPermission('leave:approve');
+  const canClear = hasPermission('leave:clear');
+  const canManage = hasPermission('leave:read') || hasPermission('leave:update') || hasPermission('leave:approve') || canClear;
+  const canApprove = hasPermission('leave:approve');
 
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -61,12 +63,27 @@ export function LeaveRequestManagementScreen() {
   const fetchRequests = async () => {
     try {
       setInitialLoading(true);
-      const res = await leaveApi.getAllLeaveRequests();
-      setRequests(res.data.leaveRequests);
+      const results = await Promise.allSettled([
+        canClear ? leaveApi.getPendingForMe() : Promise.resolve(null),
+        canApprove ? leaveApi.getClearedLeaveRequests() : Promise.resolve(null),
+        hasPermission('leave:read') ? leaveApi.getAllLeaveRequests() : Promise.resolve(null),
+      ]);
+      const lists = results.flatMap(r => r.status === 'fulfilled' && r.value ? r.value.data.leaveRequests : []);
+      setRequests(Array.from(new Map(lists.map(r => [r.id, r])).values()));
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Failed to load leave requests');
     } finally {
       setInitialLoading(false);
+    }
+  };
+
+  const clearRequest = async (request: LeaveRequest) => {
+    try {
+      const res = await leaveApi.clearLeaveRequest(request.id);
+      toast.success(res.message);
+      await fetchRequests();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to clear leave request');
     }
   };
 
@@ -230,9 +247,12 @@ export function LeaveRequestManagementScreen() {
                         req.status === 'rejected' || req.status === 'cancelled' ? 'destructive' :
                         'secondary'
                       } className="text-[10px] px-2 py-0.5">
-                        {req.status === 'submitted' ? 'Pending' : req.status.charAt(0).toUpperCase() + req.status.slice(1)}
+                      {STATUS_LABELS[req.status] || req.status.charAt(0).toUpperCase() + req.status.slice(1)}
                       </Badge>
-                      {req.status === 'submitted' && canApprove && (
+                      {req.status === 'submitted' && canClear && (
+                        <Button size="sm" onClick={e => { e.stopPropagation(); void clearRequest(req); }} className="h-8">Clear for HR</Button>
+                      )}
+                      {req.status === 'cleared' && canApprove && (
                         <div className="flex gap-1" onClick={e => e.stopPropagation()}>
                           <button
                             onClick={() => openAction(req, 'approve')}
@@ -330,7 +350,10 @@ export function LeaveRequestManagementScreen() {
               </div>
 
               <DialogFooter className="gap-2">
-                {selectedRequest.status === 'submitted' && canApprove && (
+                {selectedRequest.status === 'submitted' && canClear && (
+                  <Button onClick={() => { void clearRequest(selectedRequest); setDetailOpen(false); }} className="bg-blue-700 hover:bg-blue-800 text-white">Clear for HR</Button>
+                )}
+                {selectedRequest.status === 'cleared' && canApprove && (
                   <>
                     <Button variant="outline" onClick={() => { setDetailOpen(false); openAction(selectedRequest, 'reject'); }} className="text-red-600 border-red-200 hover:bg-red-50">
                       <X className="w-4 h-4 mr-1" /> Reject

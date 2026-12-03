@@ -50,7 +50,8 @@ export interface ShiftException {
   user_name?: string;
   shift_assignment_id?: number | null;
   exception_date: string;
-  exception_type: 'early_release' | 'late_start' | 'day_off' | 'special_schedule' | 'holiday_work';
+  exception_type: string;
+  destination_branch_id?: number | null;
   original_start_time?: string | null;
   original_end_time?: string | null;
   new_start_time?: string | null;
@@ -610,6 +611,7 @@ export const shiftApi = {
     new_end_time?: string;
     new_break_duration_minutes?: number;
     reason?: string;
+    destination_branch_id?: number;
   }): Promise<{
     success: boolean;
     message: string;

@@ -20,6 +20,7 @@ import { Checkbox } from '@/app/components/ui/checkbox';
 import { ScrollArea } from '@/app/components/ui/scroll-area';
 import { toast } from 'sonner';
 import { shiftApi, staffApi, type ShiftException } from '@/app/services/api';
+import { branchesApi, type Branch } from '@/app/services/api/branchesApi';
 import { useAuth } from '@/app/contexts/AuthContext';
 
 const EXCEPTION_TYPES = [
@@ -28,6 +29,9 @@ const EXCEPTION_TYPES = [
   { value: 'day_off', label: 'Day Off' },
   { value: 'special_schedule', label: 'Special Schedule' },
   { value: 'holiday_work', label: 'Holiday Work' },
+  { value: 'site_work', label: 'On-site Work (GPS captured)' },
+  { value: 'travel_excused', label: 'Business Travel (excused, no punches)' },
+  { value: 'branch_posting', label: 'Temporary Branch Posting' },
 ] as const;
 
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline' | 'destructive'> = {
@@ -62,6 +66,7 @@ export function ShiftExceptionManagementScreen() {
 
   const [exceptions, setExceptions] = useState<ShiftException[]>([]);
   const [staffList, setStaffList] = useState<StaffOption[]>([]);
+  const [branchList, setBranchList] = useState<Branch[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
 
   const [selectedUserId, setSelectedUserId] = useState<string>('');
@@ -91,6 +96,7 @@ export function ShiftExceptionManagementScreen() {
     new_end_time: '',
     new_break_duration_minutes: 0,
     reason: '',
+    destination_branch_id: '',
   });
 
   const [isBulkMode, setIsBulkMode] = useState(false);
@@ -183,6 +189,7 @@ export function ShiftExceptionManagementScreen() {
 
   useEffect(() => {
     fetchStaff();
+    branchesApi.getAllBranches().then((res) => setBranchList(res.data?.branches || [])).catch(() => setBranchList([]));
     fetchExceptions().finally(() => setInitialLoading(false));
   }, []);
 
@@ -217,6 +224,7 @@ export function ShiftExceptionManagementScreen() {
       new_end_time: '',
       new_break_duration_minutes: 0,
       reason: '',
+      destination_branch_id: '',
     });
     if (dontShowDisclaimerAgain) {
       setFormOpen(true);
@@ -235,6 +243,7 @@ export function ShiftExceptionManagementScreen() {
       new_end_time: exception.new_end_time || '',
       new_break_duration_minutes: exception.new_break_duration_minutes || 0,
       reason: exception.reason || '',
+      destination_branch_id: exception.destination_branch_id ? String(exception.destination_branch_id) : '',
     });
     if (dontShowDisclaimerAgain) {
       setFormOpen(true);
@@ -260,6 +269,14 @@ export function ShiftExceptionManagementScreen() {
   const handleSave = async () => {
     if (!formData.exception_type) {
       toast.error('Exception type is required');
+      return;
+    }
+    if (formData.exception_type === 'branch_posting' && (!formData.destination_branch_id || !formData.new_start_time || !formData.new_end_time)) {
+      toast.error('Branch posting needs a destination branch and shift start/end times');
+      return;
+    }
+    if (formData.exception_type === 'site_work' && !formData.reason.trim()) {
+      toast.error('Enter the site name or address so HR can cross-check the on-site attendance');
       return;
     }
 
@@ -297,6 +314,7 @@ export function ShiftExceptionManagementScreen() {
         new_end_time: formData.new_end_time || undefined,
         new_break_duration_minutes: formData.new_break_duration_minutes || undefined,
         reason: formData.reason || undefined,
+        destination_branch_id: formData.destination_branch_id ? Number(formData.destination_branch_id) : undefined,
       };
 
       if (editException) {
@@ -713,6 +731,10 @@ export function ShiftExceptionManagementScreen() {
                   if (val === 'late_start') {
                     updates.new_start_time = formData.new_start_time || '10:00';
                   }
+                  if (val === 'travel_excused') {
+                    updates.new_start_time = '';
+                    updates.new_end_time = '';
+                  }
                   setFormData({ ...formData, ...updates });
                 }}
                 className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1A2B3C]/20"
@@ -724,8 +746,19 @@ export function ShiftExceptionManagementScreen() {
               </select>
             </div>
 
-            {/* Times */}
-            <div className="grid grid-cols-2 gap-4">
+            {formData.exception_type === 'branch_posting' && (
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-1.5 block">Destination Branch *</Label>
+                <select value={formData.destination_branch_id} onChange={(e) => setFormData({ ...formData, destination_branch_id: e.target.value })}
+                  className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
+                  <option value="">Select destination branch</option>
+                  {branchList.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                </select>
+              </div>
+            )}
+
+            {/* Time adjustments only; travel is excused duty with no punches. */}
+            {formData.exception_type !== 'travel_excused' && formData.exception_type !== 'day_off' && formData.exception_type !== 'site_work' && <div className="grid grid-cols-2 gap-4">
               <TimePicker
                 label="Start Time"
                 value={formData.new_start_time}
@@ -736,20 +769,20 @@ export function ShiftExceptionManagementScreen() {
                 value={formData.new_end_time}
                 onChange={(val) => setFormData({ ...formData, new_end_time: val })}
               />
-            </div>
+            </div>}
 
             {/* Break */}
-            <div>
+            {formData.exception_type !== 'travel_excused' && <div>
               <Label className="text-sm font-medium text-gray-700 mb-1.5 block">Break Duration (minutes)</Label>
               <Input type="number" min={0} max={180} value={formData.new_break_duration_minutes}
                 onChange={(e) => setFormData({ ...formData, new_break_duration_minutes: parseInt(e.target.value) || 0 })} className="h-10" />
-            </div>
+            </div>}
 
             {/* Reason */}
             <div>
               <Label className="text-sm font-medium text-gray-700 mb-1.5 block">Reason</Label>
               <Textarea value={formData.reason} onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
-                rows={3} placeholder="Optional reason for this exception" />
+                rows={3} placeholder={formData.exception_type === 'site_work' ? 'Required: site name/address for HR cross-check (GPS is captured at clock-in)' : formData.exception_type === 'travel_excused' ? 'Travel purpose or destination for audit' : 'Reason for this exception'} />
             </div>
           </div>
 

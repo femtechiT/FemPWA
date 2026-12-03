@@ -177,7 +177,7 @@ export function LeaveHistoryScreen() {
 
   const getStatusLabel = (status: string) => {
     const s = status.toLowerCase();
-    if (s === 'submitted') return 'Pending';
+    if (s === 'submitted') return 'Awaiting manager';
     if (s === 'approved') return 'Approved';
     if (s === 'rejected') return 'Rejected';
     if (s === 'cancelled') return 'Cancelled';
@@ -630,7 +630,7 @@ function LeaveHistoryCard({
             )}
           </div>
 
-          {canApprove && request.status.toLowerCase() === 'submitted' && (
+          {canApprove && request.status.toLowerCase() === 'cleared' && (
             <div className="flex items-center gap-2 shrink-0">
               <Button
                 size="sm"

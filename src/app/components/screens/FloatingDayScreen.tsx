@@ -150,6 +150,10 @@ export function FloatingDayScreen() {
         <div className="max-w-2xl mx-auto p-4 space-y-4">
           <Card>
             <CardContent className="p-4 space-y-4">
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3.5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-blue-900"><Clock className="h-4 w-4" />Two-step approval</div>
+                <p className="mt-1 text-sm leading-5 text-blue-800">Your manager clears the request before it reaches HR for the final decision. Your branch stays unchanged.</p>
+              </div>
               {banks.length > 0 && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -289,7 +293,7 @@ export function FloatingDayScreen() {
                         <span className="text-xs text-gray-500">{req.program_name || 'Day Off'}</span>
                         <Badge className={`${getStatusColor(req.status)} text-xs`}>
                           {getStatusIcon(req.status)}
-                          <span className="ml-1">{req.status.charAt(0).toUpperCase() + req.status.slice(1)}</span>
+                        <span className="ml-1">{req.status === 'pending' ? 'Awaiting manager' : req.status === 'cleared' ? 'Awaiting HR' : req.status.charAt(0).toUpperCase() + req.status.slice(1)}</span>
                         </Badge>
                       </div>
                       {req.reason && <div className="text-xs text-gray-600">{req.reason}</div>}

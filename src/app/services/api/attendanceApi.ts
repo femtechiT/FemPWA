@@ -11,6 +11,8 @@ interface AttendanceRecord {
   location_coordinates?: { latitude: number; longitude: number } | null;
   location_verified?: number;
   location_address?: string | null;
+  shift_exception_id?: number | null;
+  worked_branch_id?: number | null;
   hours_worked?: number;
   is_auto_checkout?: boolean;
 }

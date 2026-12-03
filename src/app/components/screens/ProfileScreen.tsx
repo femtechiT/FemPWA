@@ -693,6 +693,13 @@ export function ProfileScreen() {
         </CardContent>
       </Card>
 
+      <Card className="shadow-md">
+        <CardContent className="p-4">
+          <div className="flex items-center gap-3 mb-2"><LogOut className="w-5 h-5 text-gray-600" /><div><h3 className="font-semibold text-gray-900">Resignation &amp; offboarding</h3><p className="text-xs text-gray-500">Submit a resignation or complete your exit steps</p></div></div>
+          <Button onClick={() => navigate('/offboarding')} className="w-full" variant="outline">Open offboarding</Button>
+        </CardContent>
+      </Card>
+
       {/* Settings Section */}
       <Card className="shadow-md">
         <CardContent className="p-4 space-y-1">

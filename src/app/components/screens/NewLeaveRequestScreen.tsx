@@ -159,13 +159,17 @@ export function NewLeaveRequestScreen() {
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h1 className="text-xl font-semibold text-gray-900">Request Leave</h1>
+          <div><h1 className="text-xl font-semibold text-gray-900">Request leave</h1><p className="text-xs text-gray-500 mt-0.5">Submit your dates and supporting document</p></div>
         </div>
       </div>
 
       {/* Form */}
       <form onSubmit={handleSubmit}>
         <div className="max-w-2xl mx-auto p-4 pb-20 space-y-4">
+          <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-blue-900"><Info className="h-4 w-4" />What happens next</div>
+            <p className="mt-1.5 text-sm leading-5 text-blue-800">Your assigned manager reviews and clears the request first. HR makes the final decision after clearance. You can track each step in Leave.</p>
+          </div>
           {/* Leave Type with Balance Info */}
           <Card>
             <CardContent className="p-4 space-y-3">

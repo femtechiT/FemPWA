@@ -28,7 +28,10 @@ export interface LeaveRequest {
   end_date: string;
   days_requested?: number;
   reason: string;
-  status: 'submitted' | 'approved' | 'rejected' | 'cancelled';
+  status: 'submitted' | 'cleared' | 'approved' | 'rejected' | 'cancelled';
+  cleared_by?: number | null;
+  cleared_at?: string | null;
+  cleared_by_name?: string;
   attachments?: string[];
   submitted_at?: string;
   created_at?: string;
@@ -88,7 +91,7 @@ export interface UpdateLeaveAllocationInput {
 export interface LeaveHistoryFilter {
   userId?: number;
   year?: number;
-  status?: 'submitted' | 'approved' | 'rejected' | 'cancelled';
+  status?: 'submitted' | 'cleared' | 'approved' | 'rejected' | 'cancelled';
   page?: number;
   limit?: number;
 }
@@ -179,7 +182,7 @@ export const leaveApi = {
    * GET /leave/requests?status=&page=&limit=
    */
   getAllLeaveRequests: async (params?: {
-    status?: 'submitted' | 'approved' | 'rejected' | 'cancelled';
+    status?: 'submitted' | 'cleared' | 'approved' | 'rejected' | 'cancelled';
     page?: number;
     limit?: number;
   }): Promise<{
@@ -200,7 +203,7 @@ export const leaveApi = {
    * Fallback: GET /leave/requests (if /my-requests endpoint is not available)
    */
   getMyLeaveRequests: async (params?: {
-    status?: 'submitted' | 'approved' | 'rejected' | 'cancelled';
+    status?: 'submitted' | 'cleared' | 'approved' | 'rejected' | 'cancelled';
     page?: number;
     limit?: number;
   }): Promise<{
@@ -330,6 +333,21 @@ export const leaveApi = {
     data: { leaveRequest: LeaveRequest };
   }> => {
     const response = await apiClient.put(`/leave/${id}`, { status, reason });
+    return response.data;
+  },
+
+  getPendingForMe: async (): Promise<{ success: boolean; data: { leaveRequests: LeaveRequest[] } }> => {
+    const response = await apiClient.get('/leave/pending-for-me');
+    return response.data;
+  },
+
+  getClearedLeaveRequests: async (): Promise<{ success: boolean; data: { leaveRequests: LeaveRequest[] } }> => {
+    const response = await apiClient.get('/leave/cleared');
+    return response.data;
+  },
+
+  clearLeaveRequest: async (id: number): Promise<{ success: boolean; message: string; data: { leaveRequest: LeaveRequest } }> => {
+    const response = await apiClient.put(`/leave/${id}/clear`);
     return response.data;
   },
 
