@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, FileText, Upload } from 'lucide-react';
 import apiClient from '@/app/services/api/apiClient';
 
-type Question = { id: number; question_text: string; response_type: 'short_text' | 'long_text' | 'yes_no' | 'date'; is_required: number | boolean; answer_text?: string | null };
+type Question = { id: number; question_text: string; response_type: 'short_text' | 'long_text' | 'yes_no' | 'date' | 'dropdown' | 'single_choice' | 'multiple_choice' | 'rating' | 'acknowledgement' | 'number'; options?: string[]; is_required: number | boolean; answer_text?: string | null };
 type Request = { id: number; status: string; letter_text: string; letter_file_name?: string; proposed_last_working_date: string; reason_for_leaving?: string; hr_notes?: string };
 const niceStatus: Record<string, string> = { submitted: 'Submitted to HR', under_review: 'Under review', rejected: 'Not approved', withdrawn: 'Withdrawn', offboarding: 'Offboarding in progress', completed: 'Completed' };
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -47,7 +47,7 @@ export function OffboardingScreen() {
 
   const saveAnswers = async () => {
     if (!request) return;
-    const missing = questions.some(q => Boolean(q.is_required) && !String(answers[q.id] || '').trim());
+    const missing = questions.some(q => Boolean(q.is_required) && (!String(answers[q.id] || '').trim() || (q.response_type === 'acknowledgement' && answers[q.id] !== 'true') || (q.response_type === 'multiple_choice' && (() => { try { return !JSON.parse(answers[q.id]).length; } catch { return true; } })())));
     if (missing) { setError('Complete all required questions before saving.'); return; }
     setSaving(true); setError('');
     try { await apiClient.post('/offboarding/mine/answers', { request_id: request.id, answers }); setNotice('Your offboarding answers have been saved.'); await load(); }
@@ -63,6 +63,12 @@ export function OffboardingScreen() {
 
   const questionField = (q: Question) => {
     const common = { value: answers[q.id] || '', onChange: (e: any) => setAnswers(prev => ({ ...prev, [q.id]: e.target.value })), className: 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm' };
+    if (q.response_type === 'dropdown') return <select {...common}><option value="">Choose an answer</option>{(q.options || []).map(option => <option key={option} value={option}>{option}</option>)}</select>;
+    if (q.response_type === 'single_choice') return <div className="grid gap-2">{(q.options || []).map(option => <label key={option} className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm"><input type="radio" name={`question-${q.id}`} checked={answers[q.id] === option} onChange={() => setAnswers(prev => ({ ...prev, [q.id]: option }))}/>{option}</label>)}</div>;
+    if (q.response_type === 'multiple_choice') { let selected: string[] = []; try { selected = JSON.parse(answers[q.id] || '[]'); } catch { selected = []; } return <div className="grid gap-2">{(q.options || []).map(option => <label key={option} className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm"><input type="checkbox" checked={selected.includes(option)} onChange={event => { const values = event.target.checked ? [...selected, option] : selected.filter(value => value !== option); setAnswers(prev => ({ ...prev, [q.id]: JSON.stringify(values) })); }}/>{option}</label>)}</div>; }
+    if (q.response_type === 'rating') return <select {...common}><option value="">Choose rating (1–5)</option>{[1,2,3,4,5].map(value => <option key={value} value={value}>{value}</option>)}</select>;
+    if (q.response_type === 'acknowledgement') return <label className="flex items-start gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm"><input type="checkbox" checked={answers[q.id] === 'true'} onChange={event => setAnswers(prev => ({ ...prev, [q.id]: String(event.target.checked) }))}/><span>I acknowledge and confirm</span></label>;
+    if (q.response_type === 'number') return <input {...common} type="number" step="any" />;
     if (q.response_type === 'yes_no') return <select {...common}><option value="">Choose an answer</option><option value="yes">Yes</option><option value="no">No</option></select>;
     if (q.response_type === 'date') return <input {...common} type="date" />;
     if (q.response_type === 'short_text') return <input {...common} />;
